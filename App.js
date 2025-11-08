@@ -9,6 +9,9 @@ import {
 } from 'react-native'
 import {CameraView, useCameraPermissions} from 'expo-camera'
 import * as ImagePicker from 'expo-image-picker'
+import * as MediaLibrary from 'expo-media-library'
+
+//import { clear } from "react-native/types_generated/Libraries/LogBox/Data/LogBoxData";
 
 export default function CameraGalleryApp (){
 
@@ -19,19 +22,34 @@ export default function CameraGalleryApp (){
   const [capturedImage, setCapturedImage] = useState(null)
   const [showCamera, setShowCamera] = useState(false)
   const cameraRef = useRef(null)
+  const [hasMediaPermission, setHasMediaPermission] = MediaLibrary.usePermissions();
+
 
   useEffect(()=> {
     requestGalleryPermission()
+    requestMediaPermission()
   }, [])
 
   const requestGalleryPermission = async () => {
-    const galleryStatus = await ImagePicker.requestMediaLibraryPermissionsAsync()
-    setHasGalleryPermission(galleryStatus === 'granted')
+    const {status} = await ImagePicker.requestMediaLibraryPermissionsAsync()
+    setHasGalleryPermission(status === 'granted')
 
-    if (galleryStatus !== 'granted') {
+    if (status !== 'granted') {
       Alert.alert(
         'Permiso denegado',
         'Se necesita acceso a la galeria del telefono para usar esta funcion'
+      )
+    }
+  }
+
+  const requestMediaPermission = async () => {
+    const {status} = await MediaLibrary.requestPermissionsAsync()
+    setHasMediaPermission(status === 'granted')
+    
+    if (status !== 'granted') {
+      Alert.alert(
+        'Permiso denegado',
+        'Se necesita acceso a la galeria del telefono para guardar imagenes'
       )
     }
   }
@@ -42,7 +60,7 @@ export default function CameraGalleryApp (){
         const photo = await cameraRef.current.takePictureAsync({
           quality: 0.8,
         })
-        setCapturedImage(photo.url)
+        setCapturedImage(photo.uri)
         setShowCamera(false)
       } catch (error) {
         Alert.alert('Error', 'No se pudo tomar la foto')
@@ -75,6 +93,22 @@ export default function CameraGalleryApp (){
 
   const togleCameraFacing = () => {
     setFacing(current => current === 'back' ? 'front' : 'back')
+  }
+
+  const saveImageToGallery = async () => {
+    if (!hasMediaPermission) {
+      Alert.alert('Error', 'No tienes permiso para guardar en la galeria')
+      return
+    }
+    
+    try {
+      await MediaLibrary.createAssetAsync(capturedImage)
+      Alert.alert('Éxito', 'Imagen guardada en la galería')
+      setCapturedImage(null)
+    } catch (error) {
+      Alert.alert('Error', 'No se pudo guardar la imagen')
+      console.log(error)
+    }
   }
 
   if (!permission) {
@@ -113,18 +147,170 @@ export default function CameraGalleryApp (){
               <Text style={styles.cameraButtonText}>Voltear</Text>
             </TouchableOpacity>
 
-            {/* Falta tomar foto y Cerrar */}
+            {/* Boton para tomar la foto */}
+            <TouchableOpacity
+              style={styles.captureButton}
+              onPress={takePicture}>
+                <View style={styles.captureButtonInner} />
+            </TouchableOpacity>
+
+            {/* Boton para cerrar la camara */}
+            <TouchableOpacity
+              style={styles.cameraButton}
+              onPress={() => setShowCamera(false)}
+            >
+              <Text style={styles.cameraButtonText}>Cerrar</Text>
+
+            </TouchableOpacity>
+
           </View>
         </CameraView>
       </View>
     )
   }
 
+  return (
+    <View style={styles.container}>
+      <Text style={styles.title}>Cámara y Galería</Text>
+
+      {capturedImage && (
+        <Image source ={{uri: capturedImage}} style={styles.preview} />
+      )}
+      
+      <TouchableOpacity 
+        style={styles.button}
+        onPress={()=> setShowCamera(true)}>
+          <Text style={styles.buttonText}>📷 Abrir Cámara</Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity 
+        style={styles.button}
+        onPress={pickImageFromGallery}>
+          <Text style={styles.buttonText}>🖼️ Abrir Galería</Text>
+      </TouchableOpacity>
+
+      {capturedImage && (
+        <TouchableOpacity
+          style={styles.button}
+          onPress={() => saveImageToGallery()}>
+          <Text style={styles.buttonText}>💾 Guardar Imagen</Text>
+        </TouchableOpacity>
+      )}
+
+      {capturedImage && (
+        <TouchableOpacity
+          style={styles.clearButton}
+          onPress={() => setCapturedImage(null)}>
+          <Text style={styles.buttonText}> 🧹 Limpiar Imagen</Text>
+        </TouchableOpacity>
+      )}
+
+    </View>
+  )
+
+
 }
 
 const styles = StyleSheet.create({
   container: {
+    flex:1,
+    backgroundColor: '#f5f5f5',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20
+  },
+
+  fullscreen: {
     flex:1
-  }
+  },
+
+  title: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    marginBottom: 30,
+    color: '#333'
+  },
+
+  text: {
+    fontSize: 16,
+    textAlign: 'center',
+    marginBottom: 20,
+    color: '#666'
+  },
+  
+  button: {
+    backgroundColor: '#007aff',
+    paddingHorizontal: 30,
+    paddingVertical: 15,
+    borderRadius: 10,
+    marginVertical: 10,
+    minWidth: 210,
+    alignItems: 'center'
+  },
+
+  clearButton: {
+    backgroundColor: '#ff3b30',
+    paddingHorizontal: 30,
+    paddingVertical: 15,
+    borderRadius: 10,
+    minWidth: 210,
+    alignItems: 'center',
+    marginVertical: 10
+  },
+
+  buttonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600'
+  },
+
+  preview: {
+    width: 300,
+    height: 300,
+    borderRadius: 10,
+    marginBottom: 20,
+  },
+  camera: {
+    flex: 1,
+  },
+  cameraButtonContainer: {
+    flex: 1,
+    flexDirection: 'row',
+    backgroundColor: 'transparent',
+    justifyContent: 'space-around',
+    alignItems: 'flex-end',
+    paddingBottom: 40,
+  },
+  cameraButton: {
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  cameraButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  captureButton: {
+    width: 70,
+    height: 70,
+    borderRadius: 35,
+    backgroundColor: 'white',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 4,
+    borderColor: 'rgba(0,0,0,0.3)',
+  },
+  captureButtonInner: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#fff',
+  },
+  
+
+
+
 })
 
